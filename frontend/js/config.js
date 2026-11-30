@@ -7,7 +7,7 @@ window.GF.config = {
   // Com backend: login com senha, roteiros no MongoDB, mudanças entre computadores,
   // voz pela API Deepgram, âncoras ditas automaticamente, ponte e plano de corte.
   // Vazio = sem backend: os roteiros ficam só no navegador (tudo continua funcionando).
-  API_BASE: 'http://localhost:4000',
+  API_BASE: 'https://globoflow-backend.onrender.com',
 
   // Tempo máximo de espera pela IA (documentação, seção 3.2).
   AI_TIMEOUT_MS: 10000,
