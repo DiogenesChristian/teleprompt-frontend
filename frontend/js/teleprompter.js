@@ -87,7 +87,7 @@
         '<button type="button" class="icon-btn" id="btn-rail" aria-label="Âncoras (A)" title="Âncoras (A)">' + icon('anchor') + '</button>' +
         '<button type="button" class="icon-btn desk-only" id="btn-settings" aria-haspopup="true" aria-label="Ajustes de leitura" title="Ajustes de leitura">' + icon('type') + '</button>' +
         '<button type="button" class="icon-btn desk-only" id="btn-full" aria-label="Tela cheia (F)" title="Tela cheia (F)">' + icon('maximize') + '</button>' +
-        '<button type="button" class="icon-btn" id="btn-lock" aria-label="Modo bloqueio (L)" title="Modo bloqueio: só o texto na tela (L)">' + icon('lock') + '</button>' +
+        '<button type="button" class="icon-btn" id="btn-lock" aria-label="Modo bloqueio (L)" title="Modo bloqueio (L)">' + icon('lock') + '</button>' +
       '</div>' +
     '</header>' +
     '<nav class="topic-bar" id="topic-bar" aria-label="Tópicos do roteiro"></nav>' +
@@ -106,6 +106,13 @@
       '<aside class="rail" id="rail" aria-label="Âncoras"></aside>' +
       '<aside class="live-edit" id="live-edit" aria-label="Editar roteiro durante a transmissão" hidden></aside>' +
     '</div>' +
+    '<footer class="lock-assist" id="lock-assist" hidden>' +
+      '<div class="lock-summary"><span class="tc" id="lock-clock" role="timer" aria-label="Tempo de fala" hidden></span>' +
+        '<span id="lock-alert" role="status"></span></div>' +
+      '<div class="lock-recovery" id="lock-recovery" hidden>' +
+        '<span id="lock-hint" role="status"></span>' +
+        '<button type="button" class="btn btn-sm" id="lock-resume">Ir para o trecho</button></div>' +
+    '</footer>' +
     '<footer class="timing state-ok" id="timing">' +
       '<div class="t-time desk-only">' +
         '<b id="t-rem" class="tc">0:00</b>' +
@@ -202,12 +209,12 @@
     st.pxPerWord = Math.max(4, (last.offsetTop + last.offsetHeight - all[0].offsetTop) / words);
   }
   function maxPos() { var all = ui.$$('.tp-block', el.script), l = all[all.length - 1]; return l ? l.offsetTop + l.offsetHeight - lineY() : 0; }
-  function setPos(p, isJump) {
+  function setPos(p, isJump, keepTracking) {
     st.pos = Math.max(0, Math.min(p, el.scroller.scrollHeight - el.scroller.clientHeight));
     if (isJump) { st.jump = true; st.lastPos = st.pos; }
     el.scroller.scrollTop = st.pos;
-    if (isJump && auto && auto.source === 'voz') resetHeard();
-    if (isJump && live) live.send({ type: 'position', wordIndex: wordAtLine() });
+    if (isJump && !keepTracking && auto && auto.source === 'voz') resetHeard();
+    if (isJump && !keepTracking && live) live.send({ type: 'position', wordIndex: wordAtLine() });
     if (isJump) mir.dirty = true;
   }
   // Rolagem feita pela pessoa (roda do mouse, toque): o manual passa a mandar.
@@ -541,7 +548,7 @@
       auto.missedWords += ws.length;
       if (auto.missedSince === null) auto.missedSince = now;
       if (auto.missedWords >= 8 && now - auto.missedSince >= 4000 && from < scriptWords.length) {
-        setOffScript(true, { text: 'Voltando ao ponto principal…', resumeAt: from });
+        setOffScript(true, { text: 'Voltando ao ponto principal…', resumeAt: from }, from);
       }
     }
   }
@@ -862,16 +869,44 @@
   }
 
   /* ---------------- improviso e cartão de ponte ---------------- */
-  function setOffScript(on, bridge) {
+  function setOffScript(on, bridge, position) {
     var same = on === st.off && JSON.stringify(bridge || null) === JSON.stringify(st.bridgeRaw || null);
     if (same) return;
     var was = st.off;
     st.off = on; st.bridgeRaw = bridge || null;
     st.bridge = on ? bridge : null;
+    if (!on || !was) st.resumeWord = on ? position : null;
     el.stage.classList.toggle('is-offscript', on);
-    renderBridge(); renderSpeed();
+    renderBridge(); renderLockRecovery(); renderSpeed();
     if (was !== on) renderRail();
   }
+  function renderLockRecovery() {
+    var hint = ui.$('#lock-hint');
+    var message = '', resumeWord = null;
+    var bridge = st.bridge;
+    if (lock && lock.on && prefs.lockRecovery && st.off) {
+      var adaptive = prefs.lockStrategy === 'adaptativo';
+      var position = adaptive && bridge && Number.isFinite(bridge.resumeAt) ? bridge.resumeAt : st.resumeWord;
+      var block = Number.isFinite(position) ? blockStart.findIndex(function (_, i) {
+        var range = blockRange(i);
+        return position >= range[0] && position < range[1];
+      }) : -1;
+      var excerpt = block < 0 ? '' : P.resumeExcerpt(script.blocks[block].text, position - blockStart[block]);
+      if (excerpt) resumeWord = position;
+      var resume = excerpt ? 'Retome em “' + excerpt + '”' : 'Retome no trecho destacado.';
+      message = adaptive && bridge && bridge.text ? 'Ponte sugerida — “' + bridge.text + '” · ' + resume : resume;
+    }
+    if (hint.textContent !== message) hint.textContent = message;
+    st.lockResumeWord = resumeWord;
+    ui.$('#lock-resume').hidden = resumeWord === null || following();
+    ui.$('#lock-recovery').hidden = !message;
+  }
+  ui.$('#lock-resume').addEventListener('click', function () {
+    if (!lock.on || following() || st.lockResumeWord === null) return;
+    goWord(st.lockResumeWord);
+    ui.$('#lock-exit').focus({ preventScroll: true });
+  });
+
   function renderBridge() {
     var b = ui.$('#bridge'), br = st.bridge;
     if (!br || prefs.improvSuggestions === false) { b.hidden = true; b.innerHTML = ''; return; }
@@ -888,8 +923,8 @@
     if (e.target.closest('[data-resume]')) { goWord(br.resumeAt); st.bridge = null; renderBridge(); }
     else if (e.target.closest('[data-dismiss]')) { st.bridge = null; renderBridge(); }
   });
-  function goWord(k) {
-    setPos(yOfWord(k) + lineHeightPx() * 0.5 - lineY(), true);
+  function goWord(k, keepTracking) {
+    setPos(yOfWord(k) + lineHeightPx() * 0.5 - lineY(), true, keepTracking);
     updateCurrent(true);
   }
 
@@ -1049,7 +1084,7 @@
     var railChanged = marked || JSON.stringify(behind) !== JSON.stringify(st.behind) || JSON.stringify(cut) !== JSON.stringify(st.cut);
     st.behind = behind; st.cut = cut;
     if (voiceTracked()) {
-      setOffScript(!!m.offScript, m.offScript ? m.bridge : null);
+      setOffScript(!!m.offScript, m.offScript ? m.bridge : null, m.pos);
       renderSpeed();
     }
     if (marked) { refreshAnchorMarks(); persist(); }
@@ -1260,11 +1295,11 @@
   }
 
   /* Ao abrir ou fechar em telas largas, o texto muda de largura: mantém a mesma palavra na linha de leitura. */
-  function relayout(change) {
+  function relayout(change, keepTracking) {
     var k = wordAtLine();
     change();
     applyPrefs(); measure();
-    goWord(k);
+    goWord(k, keepTracking);
   }
   function openEdit() {
     if (ed.open) { var f = ui.$('.le-topic.is-current', edEl); if (f) { panelScroll(f, 'start'); ui.$('.le-text', f).focus({ preventScroll: true }); } return; }
@@ -1461,6 +1496,7 @@
     else label = st.running ? 'No ritmo' : 'Pausado';
     el.timing.className = 'timing state-' + state;
     var remTxt = rem >= 0 ? U.clock(rem) : '+' + U.clock(-rem);
+    if (lock && lock.on) renderLockTiming(planned, rem, remTxt);
     ui.$('#t-rem').textContent = remTxt;
     ui.$('#t-el').textContent = U.clock(e);
     ui.$('#t-plan').textContent = U.clock(planned);
@@ -1477,6 +1513,17 @@
       script.blocks.slice(0, -1).forEach(function (b) { acc += b.durationSec; prog.appendChild(ui.h('<span class="tick" style="left:' + (acc / planned * 100) + '%"></span>')); });
       ticks = true;
     }
+  }
+
+  function renderLockTiming(planned, remaining, display) {
+    var clock = ui.$('#lock-clock'), alert = ui.$('#lock-alert');
+    var state = prefs.lockAlerts && st.started ? P.timeAlert(planned, remaining) : '';
+    var message = state === 'near' ? 'Tempo de fala próximo do limite'
+      : state === 'over' ? 'Tempo de fala excedido' : '';
+    clock.hidden = !prefs.lockClock;
+    if (clock.textContent !== display) clock.textContent = display;
+    if (alert.textContent !== message) alert.textContent = message;
+    alert.className = state;
   }
 
   /* ---------------- ajustes de leitura ---------------- */
@@ -1506,6 +1553,16 @@
         sw('p-voicestart', 'Começar pela voz', !!prefs.voiceStart) +
         sw('p-autospeed', 'Velocidade automática', auto.on) +
         sw('p-improv', 'Sugestões de improviso', prefs.improvSuggestions !== false) +
+        '<fieldset class="lock-prefs"><legend>Modo bloqueio</legend>' +
+          sw('p-lock-clock', 'Exibir cronômetro', prefs.lockClock) +
+          sw('p-lock-alerts', 'Alertas de tempo', prefs.lockAlerts) +
+          sw('p-lock-recovery', 'Auxílio na recuperação da fala', prefs.lockRecovery) +
+          '<div class="field"><label for="p-lock-strategy">Estratégia de recuperação</label>' +
+            '<select class="select" id="p-lock-strategy">' +
+              '<option value="original"' + (prefs.lockStrategy !== 'adaptativo' ? ' selected' : '') + '>Fiel ao roteiro original</option>' +
+              '<option value="adaptativo"' + (prefs.lockStrategy === 'adaptativo' ? ' selected' : '') + '>Adaptativo com pontes</option>' +
+            '</select><p class="field-hint">Use a velocidade automática para detectar desvios pela voz.</p></div>' +
+        '</fieldset>' +
         sw('p-upper', 'Texto em maiúsculas', prefs.upper !== false) +
         sw('p-mirror', 'Espelhar texto', prefs.mirror) +
         sw('p-line', 'Linha de leitura', prefs.readingLine) +
@@ -1536,6 +1593,15 @@
         prefs.micId = e.target.value || null; S.setPrefs(prefs);
         if (auto.cloud) { stopCloud(); auto.source = null; startAuto(); } // troca a entrada sem parar o teleprompter
       }
+      var lockOptions = { 'p-lock-clock': 'lockClock', 'p-lock-alerts': 'lockAlerts', 'p-lock-recovery': 'lockRecovery' };
+      if (lockOptions[e.target.id]) {
+        prefs[lockOptions[e.target.id]] = e.target.checked;
+        S.setPrefs(prefs);
+      }
+      if (e.target.id === 'p-lock-strategy') {
+        prefs.lockStrategy = e.target.value;
+        S.setPrefs(prefs);
+      }
       var map = { 'p-upper': 'upper', 'p-mirror': 'mirror', 'p-line': 'readingLine', 'p-cues': 'showCues', 'p-auto': 'autoMark' };
       if (map[e.target.id]) setPref(map[e.target.id], e.target.checked);
     });
@@ -1560,15 +1626,13 @@
         ['D', 'Âncora mais próxima: dita'], ['S', 'Âncora mais próxima: pulada'],
         ['A', 'Lista de âncoras'], ['M', 'Espelhar'], ['F', 'Tela cheia'], ['L', 'Modo bloqueio (segure Esc para sair)'], ['Esc', 'Fechar painéis']
       ]).map(function (k) { return '<div><span>' + k[1] + '</span><span>' + (k[0] === '+ −' ? '<span class="kbd">+</span> <span class="kbd">−</span>' : '<span class="kbd">' + U.esc(k[0]) + '</span>') + '</span></div>'; }).join('') + '</div>' +
-        '<p class="field-hint">' + (prefs.lockKeys === false ? 'No modo bloqueio, as teclas estão desligadas.' : 'No modo bloqueio, as teclas de leitura continuam funcionando, sem mostrar nada na tela.') + ' Para trocar as teclas, vá em Configurações.</p>',
+        '<p class="field-hint">' + (prefs.lockKeys === false ? 'No modo bloqueio, as teclas estão desligadas.' : 'No modo bloqueio, as teclas de leitura continuam funcionando.') + ' Para trocar as teclas, vá em Configurações.</p>',
       actions: [{ label: 'Fechar', tone: 'primary' }]
     });
   }
   /* ---------------- modo bloqueio ----------------
-   * Só o texto na tela: some menu, barras, painéis e controles, e cliques não
-   * mudam nada. As teclas de leitura (pausar, avançar, velocidade, voltar ao
-   * início — configuráveis em Configurações) continuam funcionando, sem mostrar
-   * nada na tela. Sair: segurar o cadeado ou a tecla Esc por 1,5 s. */
+   * A faixa de auxílio fica fora da área do roteiro. Os atalhos de leitura
+   * continuam funcionando. Sair: segurar o cadeado ou Esc por 1,5 s. */
   var lock = { on: false, timer: null, fs: false };
   var HOLD_MS = 1500;
   function setLock(on) {
@@ -1583,7 +1647,10 @@
     relayout(function () {
       document.body.classList.toggle('is-locked', on);
       ui.$('#lock-shield').hidden = !on;
-    });
+      ui.$('#lock-assist').hidden = !on;
+      renderLockRecovery();
+      renderTiming();
+    }, true);
     if (on) {
       // tenta a tela cheia junto; se o navegador não deixar, segue só com o bloqueio
       try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(function () { lock.fs = true; }, function () {}); } catch (e) { /* opcional */ }
@@ -1667,12 +1734,22 @@
       var toggle = ui.$('#p-improv');
       if (toggle) toggle.checked = prefs.improvSuggestions !== false;
     }
+    var lockKeys = ['lockClock', 'lockAlerts', 'lockRecovery', 'lockStrategy'];
+    if (lockKeys.some(function (key) { return prefs[key] !== np[key]; })) {
+      lockKeys.forEach(function (key) { prefs[key] = np[key]; });
+      if (st.pop === 'settings') { closePop(); openSettings(); }
+      if (lock.on) relayout(function () { renderLockRecovery(); renderTiming(); }, true);
+    }
     keyMap = GF.keys.map(prefs);
   });
 
   document.addEventListener('keydown', function (e) {
     if (lock.on) {
-      // bloqueado: só as teclas de leitura funcionam, sem mostrar nada; segurar Esc desbloqueia
+      if (e.key === 'Tab') return;
+      if (e.target.id === 'lock-resume' && (e.key === 'Enter' || e.key === ' ')) {
+        if (e.repeat) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       if (e.key === 'Escape') { if (!e.repeat) holdStart(); return; }
       if (prefs.lockKeys === false || e.ctrlKey || e.metaKey || e.altKey) return;

@@ -98,3 +98,20 @@ test('não usa palavras antigas para localizar improviso', () => {
 test('números por extenso usam a mesma posição que os algarismos', () => {
   assert.deepEqual(P.words('doze bilhões para quinze estados'), P.words('12 bilhões para 15 estados'));
 });
+
+test('retomada preserva o texto original e ignora marcações de produção', () => {
+  const text = '[CÂMERA 1] Olá, Recife! [PAUSA] Três pessoas saíram cedo.';
+  assert.equal(P.resumeExcerpt(text, 2), 'Três pessoas saíram cedo.');
+  assert.equal(P.resumeExcerpt(text, 6), '');
+  assert.equal(P.resumeExcerpt('Um dois três quatro cinco seis sete oito nove dez onze.', 0),
+    'Um dois três quatro cinco seis sete oito nove dez…');
+});
+
+test('alerta de tempo usa os limites da reta final e do excesso significativo', () => {
+  assert.equal(P.timeAlert(60, 13), '');
+  assert.equal(P.timeAlert(60, 12), 'near');
+  assert.equal(P.timeAlert(60, -14.9), '');
+  assert.equal(P.timeAlert(60, -15), 'over');
+  assert.equal(P.timeAlert(240, -35), '');
+  assert.equal(P.timeAlert(240, -36), 'over');
+});
