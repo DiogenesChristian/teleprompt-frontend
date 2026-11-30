@@ -699,10 +699,20 @@ ins.d { background: rgba(47, 191, 113, .2); color: #A6F0C6; text-decoration: non
 /* centraliza o aviso de atualização sem depender de transform (a animação fadeIn zera o transform) */
 .upd-banner { left: 0; right: 0; margin: 0 auto; width: fit-content; transform: none; }
 
-/* ---------- modo bloqueio: só o texto do teleprompter ---------- */
+/* ---------- modo bloqueio ---------- */
 .is-locked .sidebar, .is-locked .studio-bar, .is-locked .topic-bar, .is-locked .timing,
 .is-locked .rail, .is-locked .live-edit, .is-locked .upd-banner, .is-locked .bridge, .is-locked .toasts { display: none !important; }
-.is-locked .studio { grid-template-rows: minmax(0, 1fr); }
+.is-locked .studio { grid-template-rows: minmax(0, 1fr) auto; }
+.lock-assist { display: grid; background: var(--bg-deep); }
+.lock-summary { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.lock-summary:not(:empty) { font-size: 13px; color: var(--fg-2); }
+.lock-summary:has(:not([hidden]):not(:empty)) { padding: 6px 12px; }
+.lock-summary .tc { font-weight: 700; }
+#lock-alert.near { color: var(--warn-ink); }
+#lock-alert.over { color: var(--danger-ink, var(--warn-ink)); }
+.lock-recovery { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; padding: 6px 12px calc(6px + var(--sab)); text-align: center; font-size: 14px; color: var(--fg); overflow-wrap: anywhere; }
+.lock-prefs { min-width: 0; display: grid; gap: 8px; margin: 4px 0; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.lock-prefs legend { padding: 0 4px; color: var(--fg-2); font-size: 13px; }
 .is-locked .studio-body { grid-template-columns: minmax(0, 1fr) !important; }
 .lock-shield { position: absolute; inset: 0; z-index: 40; cursor: default; touch-action: none; }
 .lock-exit { position: absolute; right: max(14px, var(--sar)); bottom: calc(14px + var(--sab)); display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 99px; background: rgba(23, 26, 32, .7); color: var(--faint); font: 500 12px var(--font); opacity: .45; transition: opacity .2s; user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }

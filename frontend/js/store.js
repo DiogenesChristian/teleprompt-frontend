@@ -118,6 +118,10 @@
     readingLine: true,
     showCues: true,
     autoMark: true,
+    lockClock: true,
+    lockAlerts: true,
+    lockRecovery: true,
+    lockStrategy: 'original',
     railOpen: true
   };
   var SPEED = { min: 1, max: 10 };

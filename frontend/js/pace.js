@@ -29,6 +29,25 @@
       .split(/[\s-]+/).filter(Boolean).map(function (w) { return NUMS[w] || w; });
   }
 
+  // Mantém grafia e pontuação do roteiro, usando a mesma contagem da voz.
+  function resumeExcerpt(text, index) {
+    var plain = String(text || '').replace(CUE_RE, ' ').trim();
+    var tokens = Array.from(plain.matchAll(/\S+/g));
+    var start = tokens.findIndex(function (token) {
+      index -= words(token[0]).length;
+      return index < 0;
+    });
+    if (start < 0) return '';
+    var excerpt = tokens.slice(start, start + 10).map(function (token) { return token[0]; }).join(' ');
+    return excerpt + (start + 10 < tokens.length ? '…' : '');
+  }
+
+  function timeAlert(planned, remaining) {
+    if (remaining <= -Math.max(15, planned * 0.15)) return 'over';
+    if (remaining >= 0 && remaining <= planned * 0.2) return 'near';
+    return '';
+  }
+
   /* times: instantes (ms) em que cada palavra foi reconhecida. */
   function spokenWpm(times, now, windowMs) {
     windowMs = windowMs || 10000;
@@ -122,5 +141,5 @@
     return best;
   }
 
-  return { followPosition: followPosition, MIN_WPM: MIN_WPM, MAX_WPM: MAX_WPM, clamp: clamp, words: words, spokenWpm: spokenWpm, wpmForTime: wpmForTime, locate: locate, near: near };
+  return { resumeExcerpt: resumeExcerpt, timeAlert: timeAlert, followPosition: followPosition, MIN_WPM: MIN_WPM, MAX_WPM: MAX_WPM, clamp: clamp, words: words, spokenWpm: spokenWpm, wpmForTime: wpmForTime, locate: locate, near: near };
 });
