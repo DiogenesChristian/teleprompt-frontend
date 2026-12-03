@@ -444,7 +444,7 @@ ins.d { background: rgba(47, 191, 113, .2); color: #A6F0C6; text-decoration: non
 .tp-end { display: flex; justify-content: center; gap: 8px; align-items: center; color: var(--faint); font-size: 13px; padding-top: 1em; }
 .anc { color: var(--fg); font-weight: 750; border-radius: .12em; transition: background .3s, color .3s; cursor: pointer; }
 .anc.is-said { box-shadow: inset 0 -.07em 0 rgba(47, 191, 113, .75); }
-.anc.is-heard { box-shadow: inset 0 -.07em 0 rgba(47, 191, 113, .45); }
+.anc.is-heard { box-shadow: inset 0 -.07em 0 rgba(47, 191, 113, .75); }
 .anc.is-skipped { color: var(--mute); text-decoration: line-through; text-decoration-thickness: .05em; font-weight: 600; }
 .anc.is-flash { background: var(--accent-soft); }
 .upd { color: #A9CFFF; background: rgba(39, 136, 255, .12); border-radius: .12em; }
@@ -494,6 +494,7 @@ ins.d { background: rgba(47, 191, 113, .2); color: #A6F0C6; text-decoration: non
 .a-check:hover { border-color: var(--fg-2); }
 .is-risk .a-check { border-color: var(--warn); }
 .st-dita .a-check { background: var(--ok); border-color: var(--ok); }
+.is-heard .a-check { border-color: var(--ok); color: var(--ok); }
 .st-pulada .a-check { background: var(--surface-3); border-color: var(--surface-3); color: var(--mute); }
 .a-main { min-width: 0; display: grid; gap: 1px; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .a-label { font-weight: 600; font-size: 14px; line-height: 1.3; display: flex; align-items: center; gap: 6px; }

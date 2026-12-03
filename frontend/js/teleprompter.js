@@ -147,13 +147,17 @@
     var s = st.anchors[aid];
     if (s === 'dita') return 'is-said';
     if (s === 'pulada') return 'is-skipped';
-    return prefs.autoMark !== false && previewAnchors.has(aid) ? 'is-heard' : '';
+    return isRecognized(aid) ? 'is-heard' : '';
   }
   var previewAnchors = new Set();
+  function isRecognized(aid) {
+    return st.anchors[aid] === 'pendente' && prefs.autoMark !== false && previewAnchors.has(aid);
+  }
   function updatePreviewAnchors(ids) {
-    if (ids.length === previewAnchors.size && ids.every(function (id) { return previewAnchors.has(id); })) return;
+    if (ids.length === previewAnchors.size && ids.every(function (id) { return previewAnchors.has(id); })) return false;
     previewAnchors = new Set(ids);
     refreshAnchorMarks();
+    return true;
   }
   function blockHTML(b, i) {
     var upd = st.updated[b.id];
@@ -411,7 +415,7 @@
     return !!(live && live.ready && live.deepgram && !auto.cloudFailed && navigator.mediaDevices && window.MediaRecorder);
   }
   function resetHeard() {
-    updatePreviewAnchors([]);
+    if (updatePreviewAnchors([])) renderRail();
     auto.lastWord = 0;
     auto.times = [];
     auto.spoken = [];
@@ -766,23 +770,25 @@
   }
 
   /* ---------------- painel de âncoras ---------------- */
-  function isBehind(a) { return st.anchors[a.id] === 'pendente' && (isPassed(a) || st.behind.indexOf(a.id) >= 0); }
+  function isBehind(a) { return st.anchors[a.id] === 'pendente' && !isRecognized(a.id) && (isPassed(a) || st.behind.indexOf(a.id) >= 0); }
   function cutTag(a) {
-    if (!st.cut || st.anchors[a.id] !== 'pendente') return '';
+    if (!st.cut || st.anchors[a.id] !== 'pendente' || isRecognized(a.id)) return '';
     if (st.cut.essential.indexOf(a.id) >= 0) return ' · <b class="a-keep">essencial</b>';
     if (st.cut.cuttable.indexOf(a.id) >= 0) return ' · <span class="a-cut">pode cortar</span>';
     return '';
   }
   function anchorItem(a, risk) {
     var s = st.anchors[a.id], t = GF.ANCHOR_TYPES[a.type] || GF.ANCHOR_TYPES.obrigatoria;
+    var heard = isRecognized(a.id);
+    var label = heard ? 'reconhecida, aguardando confirmação' : s;
     // durante o improviso, as pendentes que ficaram para trás e a âncora da ponte pulsam
-    var pulse = st.off && s === 'pendente' && (risk || (st.bridge && st.bridge.anchorId === a.id));
-    var mark = s === 'dita' ? icon('check', { size: 14, stroke: 3 }) : s === 'pulada' ? icon('minus', { size: 14, stroke: 3 }) : '';
-    return '<li class="anchor' + (risk ? ' is-risk' : '') + (pulse ? ' is-pulse' : '') + (st.cut && st.cut.cuttable.indexOf(a.id) >= 0 && s === 'pendente' ? ' is-cuttable' : '') + ' st-' + s + (anchorBlockIndex(a) === st.cur ? ' is-current' : '') + '">' +
-      '<button type="button" class="a-check" data-toggle="' + a.id + '" aria-pressed="' + (s === 'dita') + '" aria-label="' + U.esc(a.label) + ': ' + (s === 'dita' ? 'dita' : s === 'pulada' ? 'pulada' : 'pendente') + '. Marcar como ' + (s === 'dita' ? 'pendente' : 'dita') + '">' + mark + '</button>' +
+    var pulse = st.off && s === 'pendente' && !heard && (risk || (st.bridge && st.bridge.anchorId === a.id));
+    var mark = s === 'dita' || heard ? icon('check', { size: 14, stroke: 3 }) : s === 'pulada' ? icon('minus', { size: 14, stroke: 3 }) : '';
+    return '<li class="anchor' + (risk ? ' is-risk' : '') + (pulse ? ' is-pulse' : '') + (heard ? ' is-heard' : '') + (st.cut && st.cut.cuttable.indexOf(a.id) >= 0 && s === 'pendente' && !heard ? ' is-cuttable' : '') + ' st-' + s + (anchorBlockIndex(a) === st.cur ? ' is-current' : '') + '">' +
+      '<button type="button" class="a-check" data-toggle="' + a.id + '" aria-pressed="' + (s === 'dita') + '" aria-label="' + U.esc(a.label) + ': ' + label + '. Marcar como ' + (s === 'dita' ? 'pendente' : 'dita') + '">' + mark + '</button>' +
       '<button type="button" class="a-main" data-go="' + a.id + '">' +
         '<span class="a-label">' + U.esc(a.label) + (a.priority === 'essencial' ? '<span class="a-ess" title="Essencial">' + icon('star', { size: 12 }) + '</span>' : '') + '</span>' +
-        '<span class="a-meta">' + t.label + ' · tópico ' + (anchorBlockIndex(a) + 1) + (risk ? ' · <b>ficou para trás</b>' : s === 'pulada' ? ' · pulada' : '') + cutTag(a) + '</span></button>' +
+        '<span class="a-meta">' + t.label + ' · tópico ' + (anchorBlockIndex(a) + 1) + (heard ? ' · reconhecida' : risk ? ' · <b>ficou para trás</b>' : s === 'pulada' ? ' · pulada' : '') + cutTag(a) + '</span></button>' +
       '<button type="button" class="a-skip" data-skip="' + a.id + '" aria-pressed="' + (s === 'pulada') + '" title="' + (s === 'pulada' ? 'Desfazer' : 'Marcar como pulada') + '" aria-label="' + (s === 'pulada' ? 'Desfazer pulada' : 'Marcar ' + U.esc(a.label) + ' como pulada') + '">' + icon(s === 'pulada' ? 'undo-2' : 'skip-forward', { size: 15 }) + '</button></li>';
   }
   function railHTML(inSheet) {
@@ -790,13 +796,14 @@
     var list = script.anchors.filter(function (a) {
       return st.filter === 'pendentes' ? st.anchors[a.id] === 'pendente' : st.filter === 'essenciais' ? a.priority === 'essencial' : true;
     });
-    var risk = list.filter(function (a) { return isBehind(a) || (st.off && st.bridge && st.bridge.anchorId === a.id && st.anchors[a.id] === 'pendente'); })
+    var risk = list.filter(function (a) { return isBehind(a) || (st.off && st.bridge && st.bridge.anchorId === a.id && st.anchors[a.id] === 'pendente' && !isRecognized(a.id)); })
       .sort(function (a, b) { return (b.priority === 'essencial') - (a.priority === 'essencial'); });
     var rest = list.filter(function (a) { return risk.indexOf(a) < 0; })
       .sort(function (a, b) { return anchorBlockIndex(a) - anchorBlockIndex(b) || (anchorOffset(a.id) || 0) - (anchorOffset(b.id) || 0); });
-    var pct = c.total ? c.dita / c.total * 100 : 0;
+    var heard = script.anchors.filter(function (a) { return isRecognized(a.id); }).length;
+    var pct = c.total ? (c.dita + heard) / c.total * 100 : 0;
     return '<div class="rail-head">' +
-        '<div><h2>Âncoras</h2><p class="muted"><b class="tc" style="color:var(--fg)">' + c.dita + '</b> de ' + c.total + ' ditas' + (c.pulada ? ' · ' + c.pulada + ' puladas' : '') + '</p></div>' +
+        '<div><h2>Âncoras</h2><p class="muted"><b class="tc" style="color:var(--fg)">' + (c.dita + heard) + '</b> de ' + c.total + (heard ? ' reconhecidas · ' + c.dita + ' confirmadas' : ' ditas') + (c.pulada ? ' · ' + c.pulada + ' puladas' : '') + '</p></div>' +
         '<button type="button" class="icon-btn rail-close" data-close-rail aria-label="Fechar"' + (inSheet ? ' style="display:inline-grid"' : '') + '>' + icon('x', { size: 18 }) + '</button></div>' +
       '<div class="rail-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
       '<div class="seg seg-full" role="radiogroup" aria-label="Filtrar âncoras">' +
@@ -1096,9 +1103,9 @@
       setOffScript(!!m.offScript, m.offScript ? m.bridge : null, m.pos);
       renderSpeed();
     }
-    updatePreviewAnchors(voiceTracked() && prefs.autoMark !== false && Array.isArray(m.interimAnchors) ? m.interimAnchors : []);
+    var previewChanged = updatePreviewAnchors(voiceTracked() && prefs.autoMark !== false && Array.isArray(m.interimAnchors) ? m.interimAnchors : []);
     if (marked) { refreshAnchorMarks(); persist(); }
-    if (railChanged) renderRail();
+    if (railChanged || previewChanged) renderRail();
   }
   /* O operador assumiu (rolou com a mão ou mexeu na velocidade): o automático
    * desliga e só volta quando alguém apertar Auto de novo. */
