@@ -145,7 +145,15 @@
   /* ---------------- texto ---------------- */
   function anchorClass(aid) {
     var s = st.anchors[aid];
-    return s === 'dita' ? 'is-said' : s === 'pulada' ? 'is-skipped' : '';
+    if (s === 'dita') return 'is-said';
+    if (s === 'pulada') return 'is-skipped';
+    return prefs.autoMark !== false && previewAnchors.has(aid) ? 'is-heard' : '';
+  }
+  var previewAnchors = new Set();
+  function updatePreviewAnchors(ids) {
+    if (ids.length === previewAnchors.size && ids.every(function (id) { return previewAnchors.has(id); })) return;
+    previewAnchors = new Set(ids);
+    refreshAnchorMarks();
   }
   function blockHTML(b, i) {
     var upd = st.updated[b.id];
@@ -403,6 +411,7 @@
     return !!(live && live.ready && live.deepgram && !auto.cloudFailed && navigator.mediaDevices && window.MediaRecorder);
   }
   function resetHeard() {
+    updatePreviewAnchors([]);
     auto.lastWord = 0;
     auto.times = [];
     auto.spoken = [];
@@ -434,7 +443,7 @@
       monitorMic(c);
       live.send({ type: 'speech:start', engine: 'deepgram', mimeType: rec.mimeType });
       rec.ondataavailable = function (e) { if (e.data && e.data.size && auto.cloud === c) live.send(e.data); };
-      rec.start(250); // envia um pedaço de áudio a cada 250 ms
+      rec.start(100); // reduz a espera pelo próximo envio de áudio
     }, function (err) {
       if (auto.cloud !== c) return;
       auto.cloud = null; auto.cloudFailed = true; auto.voiceFailed = true;
@@ -1087,6 +1096,7 @@
       setOffScript(!!m.offScript, m.offScript ? m.bridge : null, m.pos);
       renderSpeed();
     }
+    updatePreviewAnchors(voiceTracked() && prefs.autoMark !== false && Array.isArray(m.interimAnchors) ? m.interimAnchors : []);
     if (marked) { refreshAnchorMarks(); persist(); }
     if (railChanged) renderRail();
   }
