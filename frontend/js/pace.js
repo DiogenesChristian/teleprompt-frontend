@@ -60,7 +60,7 @@
   // Aproxima a linha da fala com suavidade e para no limite reconhecido.
   function followPosition(pos, target, pixelsPerSecond, dt) {
     var distance = Math.max(0, target - pos);
-    var speed = Math.max(pixelsPerSecond, distance * 3);
+    var speed = Math.max(pixelsPerSecond, distance * 8);
     return pos + Math.min(distance, speed * Math.min(0.1, Math.max(0, dt)));
   }
 

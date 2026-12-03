@@ -4,6 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const P = require('../../frontend/js/pace.js');
 
+test('alcança a fala após um avanço sem passar da posição reconhecida', () => {
+  let pos = 0;
+  for (let frame = 0; frame < 15; frame++) pos = P.followPosition(pos, 180, 40, 1 / 60);
+  assert.ok(pos >= 150 && pos <= 180);
+});
+
 test('normaliza o texto falado e ignora marcações técnicas', () => {
   assert.deepEqual(P.words('[CÂMERA 1] Olá, Ministério! R$ 12 bilhões'), ['ola', 'ministerio', '12', 'bilhoes']);
 });
