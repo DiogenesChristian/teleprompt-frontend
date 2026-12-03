@@ -70,6 +70,27 @@ test('serviço de IA indisponível (HTTP 503)', async () => {
   await expectCode(api.review(script()), 'unavailable');
 });
 
+test('usa a revisão local diante de indisponibilidade ou demora do backend', async () => {
+  for (const fetchImpl of [() => jsonResponse(503, {}), hangingFetch]) {
+    const api = loadApi({ fetchImpl, config: { LOCAL_REVIEW_FALLBACK: true, AI_TIMEOUT_MS: 650 } });
+    const s = script();
+    s.blocks[0].text = 'Houveram registros em 12 bairros.';
+    assert.ok((await api.review(s)).some((x) => x.suggestion === 'Houve'));
+    assert.equal(s.blocks[0].text, 'Houveram registros em 12 bairros.');
+  }
+});
+
+test('cancelar durante a revisão local não devolve sugestões', async () => {
+  const api = loadApi({
+    fetchImpl: () => jsonResponse(503, {}),
+    config: { LOCAL_REVIEW_FALLBACK: true, AI_TIMEOUT_MS: 1000 }
+  });
+  const ctrl = new AbortController();
+  const pending = api.review(script(), { signal: ctrl.signal });
+  setTimeout(() => ctrl.abort(), 10);
+  await expectCode(pending, 'cancelled');
+});
+
 test('falha de rede ao chamar o backend', async () => {
   const api = loadApi({ fetchImpl: () => Promise.reject(new TypeError('Failed to fetch')) });
   await expectCode(api.review(script()), 'unavailable');

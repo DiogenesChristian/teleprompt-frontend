@@ -7,7 +7,7 @@
  *
  * Este arquivo reúne:
  *  - review():  revisão do roteiro (POST /api/ai/review). Nada é aplicado sem
- *               aceite humano (US05). Sem backend, usa o revisor local.
+   *               aceite humano (US05). Usa o revisor local se o backend não responder.
  *  - auth:      login e cadastro com senha (token JWT).
  *  - sync:      cópia dos roteiros e sessões entre o aparelho e o servidor.
  *  - live():    conexão em tempo real do teleprompter (voz, âncoras, ponte,
@@ -67,14 +67,18 @@
 
   /* Executa com limite de tempo e permite cancelar pelo signal externo. */
   function withTimeout(factory, signal) {
+    if (signal && signal.aborted) return Promise.reject(ApiError('cancelled'));
     var ctrl = new AbortController(), timedOut = false;
+    function cancel() { ctrl.abort(); }
     var timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, TIMEOUT_MS);
-    if (signal) signal.addEventListener('abort', function () { ctrl.abort(); }, { once: true });
-    return factory(ctrl.signal).then(function (r) { clearTimeout(timer); return r; }, function (err) {
-      clearTimeout(timer);
-      if (timedOut) throw ApiError('timeout');
+    if (signal) signal.addEventListener('abort', cancel, { once: true });
+    return factory(ctrl.signal).catch(function (err) {
       if (signal && signal.aborted) throw ApiError('cancelled');
+      if (timedOut) throw ApiError('timeout');
       throw err;
+    }).finally(function () {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', cancel);
     });
   }
 
@@ -133,6 +137,10 @@
     var useRemote = !!base();
     if (!useRemote && !cfg.LOCAL_REVIEW_FALLBACK) return Promise.reject(ApiError('unavailable'));
     return withTimeout(function (s) { return useRemote ? remoteReview(script, s) : localReview(script, s); }, opts.signal)
+      .catch(function (err) {
+        if (!useRemote || !cfg.LOCAL_REVIEW_FALLBACK || !['unavailable', 'timeout'].includes(err.code)) throw err;
+        return withTimeout(function (s) { return localReview(script, s); }, opts.signal);
+      })
       .then(function (list) { return withGuard(script, list); });
   }
 
